@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+dist/
+.env
+.env.local
+.env*.local
+*.log
+.DS_Store
+/public/uploads/*
+!/public/uploads/.gitkeep
+/public/sw.js
+/public/swe-worker-*.js
+/backups/
+/prisma/*.db

@@ -1,0 +1,502 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ Plataforma / tenants ============
+
+enum BazarStatus {
+  ACTIVO
+  SUSPENDIDO
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN_BAZAR
+  EMPLEADO
+}
+
+// Un bazar = un tenant. Todos los datos de negocio cuelgan de acá vía bazarId.
+model Bazar {
+  id      String      @id @default(cuid())
+  name    String
+  slug    String      @unique
+  logoUrl String?
+  address String?
+  phone   String?
+  email   String?
+  currency String     @default("ARS")
+  timezone String     @default("America/Argentina/Buenos_Aires")
+  status  BazarStatus @default(ACTIVO)
+
+  // Suscripción/abonos: el acceso del bazar depende de estar al día.
+  plan                 String    @default("BASICO")
+  subscriptionStatus   String    @default("ACTIVO")
+  trialEndsAt          DateTime?
+  subscriptionFee      Decimal   @default(10) @db.Decimal(12, 2) // cuota del período (ej: 10 USD)
+  subscriptionPeriodDays Int     @default(30) // días que cubre una cuota completa (15, 30…)
+  subscriptionCurrency String    @default("USD")
+  subscriptionPaidThrough DateTime? @db.Date // último día cubierto por abonos
+  subscriptionBalance  Decimal   @default(0) @db.Decimal(12, 2) // saldo a favor no aplicado
+
+  // Contador atómico para ticketNumber secuencial por bazar.
+  nextSaleNumber Int    @default(1)
+
+  users                 User[]
+  products              Product[]
+  stockMovements        StockMovement[]
+  customers             Customer[]
+  sales                 Sale[]
+  saleItems             SaleItem[]
+  suppliers             Supplier[]
+  purchases             Purchase[]
+  purchaseItems         PurchaseItem[]
+  cashMovements         CashMovement[]
+  cashCategories        CashCategory[]
+  cashClosings          CashClosing[]
+  bankTransactions      BankTransaction[]
+  customerLedgerEntries CustomerLedgerEntry[]
+  auditLogs             AuditLog[]
+  supportAccesses       SupportAccess[]
+  subscriptionPayments  SubscriptionPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+enum SubscriptionPaymentMethod {
+  EFECTIVO
+  TRANSFERENCIA
+  OTRO
+}
+
+// Abonos/pagos de la cuota de suscripción de un bazar (registrados por el SUPERADMIN).
+// El acceso se habilita cuando los abonos acumulados cubren la cuota mensual.
+model SubscriptionPayment {
+  id               String                    @id @default(cuid())
+  bazarId          String
+  bazar            Bazar                     @relation(fields: [bazarId], references: [id])
+  amount           Decimal                   @db.Decimal(12, 2)
+  currency         String                    @default("USD")
+  paidAt           DateTime                  @default(now())
+  method           SubscriptionPaymentMethod @default(TRANSFERENCIA)
+  reference        String? // comprobante / nro. de operación
+  notes            String?
+  daysCovered      Int                       @default(30) // días de acceso que compró este abono
+  balanceAfter     Decimal                   @db.Decimal(12, 2) // saldo a favor tras aplicar
+  paidThroughAfter DateTime?                 @db.Date // cobertura hasta tras aplicar
+  registeredById   String
+  registeredBy     User                      @relation(fields: [registeredById], references: [id])
+  createdAt        DateTime                  @default(now())
+
+  @@index([bazarId, paidAt])
+  @@index([bazarId, paidThroughAfter])
+}
+
+model User {
+  id           String  @id @default(cuid())
+  email        String  @unique // login global: un solo dominio compartido
+  passwordHash String
+  name         String
+  role         Role
+  bazarId      String? // null SOLO para SUPERADMIN
+  bazar        Bazar?   @relation(fields: [bazarId], references: [id])
+  isActive     Boolean @default(true)
+  lastLoginAt  DateTime?
+
+  salesAsSeller    Sale[]                @relation("SaleSeller")
+  salesAnnulled    Sale[]                @relation("SaleAnnuller")
+  purchases        Purchase[]            @relation("PurchaseCreator")
+  stockMovements   StockMovement[]
+  cashMovements    CashMovement[]
+  bankTransactions BankTransaction[]
+  cashClosings     CashClosing[]
+  ledgerEntries    CustomerLedgerEntry[]
+  auditLogs        AuditLog[]
+  supportSessions  SupportAccess[]       @relation("SupportAdmin")
+  subscriptionPayments SubscriptionPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bazarId, role])
+  @@index([bazarId, isActive])
+}
+
+// Auditoría de acciones sensibles. bazarId null = evento de plataforma (SUPERADMIN).
+model AuditLog {
+  id        String   @id @default(cuid())
+  bazarId   String?
+  bazar     Bazar?   @relation(fields: [bazarId], references: [id], onDelete: SetNull)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String // ej: "VENTA_ANULADA", "PRODUCTO_CREADO", "BAZAR_SUSPENDIDO"
+  entity    String // ej: "Sale", "Product", "Bazar"
+  entityId  String?
+  metadata  Json?    @db.JsonB
+  createdAt DateTime @default(now())
+
+  @@index([bazarId, createdAt])
+  @@index([userId, createdAt])
+  @@index([entity, entityId])
+}
+
+// Preparado para fase posterior: SUPERADMIN en modo soporte sobre un bazar.
+model SupportAccess {
+  id           String    @id @default(cuid())
+  superadminId String
+  superadmin   User      @relation("SupportAdmin", fields: [superadminId], references: [id])
+  bazarId      String
+  bazar        Bazar     @relation(fields: [bazarId], references: [id])
+  reason       String?
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+
+  @@index([superadminId, startedAt])
+  @@index([bazarId, startedAt])
+}
+
+// ============ Productos e inventario ============
+
+enum StockMovementType {
+  ENTRADA
+  SALIDA
+  AJUSTE
+}
+
+model Product {
+  id            String  @id @default(cuid())
+  bazarId       String
+  bazar         Bazar   @relation(fields: [bazarId], references: [id])
+  name          String
+  sku           String
+  barcode       String?
+  category      String  @default("General")
+  description   String?
+  purchasePrice Decimal @default(0) @db.Decimal(12, 2)
+  salePrice     Decimal @default(0) @db.Decimal(12, 2)
+  stock         Decimal @default(0) @db.Decimal(12, 3)
+  minStock      Decimal @default(0) @db.Decimal(12, 3)
+  unit          String  @default("unidad")
+  imageUrl      String?
+  isActive      Boolean @default(true)
+
+  stockMovements StockMovement[]
+  saleItems      SaleItem[]
+  purchaseItems  PurchaseItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bazarId, sku]) // SKU único DENTRO de cada bazar, no global
+  @@index([bazarId, name])
+  @@index([bazarId, barcode])
+  @@index([bazarId, isActive])
+  @@index([bazarId, category])
+}
+
+model StockMovement {
+  id            String            @id @default(cuid())
+  bazarId       String
+  bazar         Bazar             @relation(fields: [bazarId], references: [id])
+  productId     String
+  product       Product           @relation(fields: [productId], references: [id])
+  type          StockMovementType
+  quantity      Decimal           @db.Decimal(12, 3) // positivo; el signo lo da `type`
+  previousStock Decimal           @db.Decimal(12, 3)
+  newStock      Decimal           @db.Decimal(12, 3)
+  reason        String? // merma, error de conteo, robo, compra, venta...
+  referenceType String? // "VENTA" | "COMPRA" | "AJUSTE_MANUAL"
+  referenceId   String?
+  userId        String
+  user          User              @relation(fields: [userId], references: [id])
+  createdAt     DateTime          @default(now())
+
+  @@index([bazarId, productId, createdAt])
+  @@index([bazarId, createdAt])
+}
+
+// ============ Clientes y fiado ============
+
+model Customer {
+  id          String   @id @default(cuid())
+  bazarId     String
+  bazar       Bazar    @relation(fields: [bazarId], references: [id])
+  name        String
+  documentId  String? // cédula / RUC (único por bazar cuando viene cargado)
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  creditLimit Decimal? @db.Decimal(12, 2)
+  isActive    Boolean  @default(true)
+
+  sales         Sale[]
+  ledgerEntries CustomerLedgerEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bazarId, documentId])
+  @@index([bazarId, name])
+  @@index([bazarId, phone])
+}
+
+enum LedgerEntryType {
+  CARGO_FIADO
+  PAGO_FIADO
+  ANULACION_FIADO
+}
+
+// Libro de cuenta corriente: el saldo del cliente se calcula sumando entradas,
+// nunca se guarda como campo mutable editable.
+model CustomerLedgerEntry {
+  id         String          @id @default(cuid())
+  bazarId    String
+  bazar      Bazar           @relation(fields: [bazarId], references: [id])
+  customerId String
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  type       LedgerEntryType
+  amount     Decimal         @db.Decimal(12, 2) // positivo; el signo lo da `type`
+  saleId     String?
+  sale       Sale?           @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  date       DateTime        @default(now())
+  notes      String?
+  userId     String
+  user       User            @relation(fields: [userId], references: [id])
+  createdAt  DateTime        @default(now())
+
+  @@index([bazarId, customerId, date])
+  @@index([bazarId, date])
+}
+
+// ============ Ventas (POS) ============
+
+enum SaleStatus {
+  COMPLETADA
+  ANULADA
+}
+
+enum PaymentMethod {
+  EFECTIVO
+  TRANSFERENCIA
+  FIADO
+}
+
+model Sale {
+  id              String        @id @default(cuid())
+  bazarId         String
+  bazar           Bazar         @relation(fields: [bazarId], references: [id])
+  ticketNumber    Int // secuencial por bazar (desde Bazar.nextSaleNumber)
+  customerId      String?
+  customer        Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  sellerId        String
+  seller          User          @relation("SaleSeller", fields: [sellerId], references: [id])
+  status          SaleStatus    @default(COMPLETADA)
+  paymentMethod   PaymentMethod
+  subtotal        Decimal       @db.Decimal(12, 2)
+  discount        Decimal       @default(0) @db.Decimal(12, 2)
+  total           Decimal       @db.Decimal(12, 2)
+  notes           String?
+  annulledById    String?
+  annulledBy      User?         @relation("SaleAnnuller", fields: [annulledById], references: [id])
+  annulledAt      DateTime?
+  annulmentReason String?
+
+  items         SaleItem[]
+  ledgerEntries CustomerLedgerEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bazarId, ticketNumber])
+  @@index([bazarId, createdAt])
+  @@index([bazarId, customerId, createdAt])
+  @@index([bazarId, sellerId, createdAt])
+  @@index([bazarId, status, createdAt])
+}
+
+model SaleItem {
+  id          String   @id @default(cuid())
+  bazarId     String // desnormalizado a propósito: aislamiento sin joinear al padre
+  bazar       Bazar    @relation(fields: [bazarId], references: [id])
+  saleId      String
+  sale        Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String // snapshot histórico de la venta
+  sku         String?
+  quantity    Decimal  @db.Decimal(12, 3)
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  costPrice   Decimal  @default(0) @db.Decimal(12, 2) // snapshot para margen
+  subtotal    Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  @@index([bazarId, saleId])
+  @@index([bazarId, productId])
+}
+
+// ============ Compras / proveedores ============
+
+model Supplier {
+  id       String  @id @default(cuid())
+  bazarId  String
+  bazar    Bazar   @relation(fields: [bazarId], references: [id])
+  name     String
+  phone    String?
+  email    String?
+  address  String?
+  notes    String?
+  isActive Boolean @default(true)
+
+  purchases Purchase[] @relation("PurchaseSupplier")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bazarId, name])
+}
+
+enum PurchaseStatus {
+  REGISTRADA
+  ANULADA
+}
+
+model Purchase {
+  id           String         @id @default(cuid())
+  bazarId      String
+  bazar        Bazar          @relation(fields: [bazarId], references: [id])
+  supplierId   String?
+  supplier     Supplier?      @relation("PurchaseSupplier", fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName String // snapshot
+  date         DateTime       @default(now())
+  status       PurchaseStatus @default(REGISTRADA)
+  total        Decimal        @db.Decimal(12, 2)
+  notes        String?
+  createdById  String
+  createdBy    User           @relation("PurchaseCreator", fields: [createdById], references: [id])
+
+  items PurchaseItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([bazarId, date])
+  @@index([bazarId, supplierId, date])
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  bazarId     String
+  bazar       Bazar    @relation(fields: [bazarId], references: [id])
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  quantity    Decimal  @db.Decimal(12, 3)
+  unitCost    Decimal  @db.Decimal(12, 2)
+  subtotal    Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  @@index([bazarId, purchaseId])
+  @@index([bazarId, productId])
+}
+
+// ============ Caja: ingresos, egresos, cierre diario ============
+
+enum CashMovementType {
+  INGRESO
+  EGRESO
+}
+
+model CashCategory {
+  id       String           @id @default(cuid())
+  bazarId  String
+  bazar    Bazar            @relation(fields: [bazarId], references: [id])
+  name     String
+  type     CashMovementType
+  isActive Boolean          @default(true)
+
+  movements CashMovement[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([bazarId, type, name])
+}
+
+model CashMovement {
+  id            String           @id @default(cuid())
+  bazarId       String
+  bazar         Bazar            @relation(fields: [bazarId], references: [id])
+  type          CashMovementType
+  categoryId    String?
+  category      CashCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryName  String // snapshot
+  amount        Decimal          @db.Decimal(12, 2) // positivo; el signo lo da `type`
+  description   String
+  paymentMethod PaymentMethod? // EFECTIVO/TRANSFERENCIA (FIADO no aplica acá)
+  referenceType String? // "VENTA" | "COMPRA" | "PAGO_FIADO" | "MANUAL"
+  referenceId   String?
+  date          DateTime         @default(now())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id])
+  createdAt     DateTime         @default(now())
+
+  @@index([bazarId, date])
+  @@index([bazarId, type, date])
+  @@index([bazarId, categoryId, date])
+}
+
+model CashClosing {
+  id                  String   @id @default(cuid())
+  bazarId             String
+  bazar               Bazar    @relation(fields: [bazarId], references: [id])
+  date                DateTime @db.Date // día según la timezone del bazar
+  openingBalance      Decimal  @default(0) @db.Decimal(12, 2)
+  cashSalesTotal      Decimal  @default(0) @db.Decimal(12, 2)
+  otherIncome         Decimal  @default(0) @db.Decimal(12, 2)
+  expenses            Decimal  @default(0) @db.Decimal(12, 2)
+  expectedCash        Decimal  @db.Decimal(12, 2)
+  countedCash         Decimal? @db.Decimal(12, 2)
+  difference          Decimal? @db.Decimal(12, 2)
+  bankBalanceSnapshot Decimal? @db.Decimal(12, 2)
+  notes               String?
+  closedById          String
+  closedBy            User     @relation(fields: [closedById], references: [id])
+  closedAt            DateTime @default(now())
+
+  @@unique([bazarId, date]) // un cierre por día por bazar
+  @@index([bazarId, date])
+}
+
+// ============ Banco del barrio ============
+
+enum BankTransactionType {
+  DEPOSITO
+  RETIRO
+}
+
+model BankTransaction {
+  id        String              @id @default(cuid())
+  bazarId   String
+  bazar     Bazar               @relation(fields: [bazarId], references: [id])
+  type      BankTransactionType
+  amount    Decimal             @db.Decimal(12, 2) // positivo; el signo lo da `type`
+  date      DateTime            @default(now())
+  concept   String?
+  reference String? // nro. de libreta / comprobante
+  userId    String
+  user      User                @relation(fields: [userId], references: [id])
+  createdAt DateTime            @default(now())
+
+  @@index([bazarId, date])
+  @@index([bazarId, type, date])
+}

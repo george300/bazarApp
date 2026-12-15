@@ -1,0 +1,27 @@
+# Plesk (Obsydian): pegar SOLO este fragmento en
+# Websites & Domains > mibazar.ecuadorcomercial.com > Apache & nginx > Additional nginx directives
+# La app corre aparte con PM2 en 127.0.0.1:3013 (ver ecosystem.config.cjs).
+# OJO: en este server el 3003 ya lo usa otra app; por eso el proxy va al 3013.
+# No pegar el archivo nginx-bazar.conf.example completo dentro de Plesk:
+# Plesk ya genera su propio server_name/listen/ssl para el subdominio.
+
+client_max_body_size 5m;
+
+location / {
+    proxy_pass http://127.0.0.1:3013;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
+
+# El service worker siempre fresco (además lo fuerza next.config).
+location = /sw.js {
+    add_header Cache-Control "no-cache, no-store, must-revalidate";
+    proxy_pass http://127.0.0.1:3013;
+    proxy_set_header Host $host;
+    proxy_http_version 1.1;
+}
