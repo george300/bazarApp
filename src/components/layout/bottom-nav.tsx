@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -51,6 +51,12 @@ export function BottomNav() {
   const pathname = usePathname();
   const [masAbierto, setMasAbierto] = useState(false);
 
+  // Al cambiar de pantalla se cierra siempre el menú "Más"
+  // (nadie queda con el panel tapando la barra inferior).
+  useEffect(() => {
+    setMasAbierto(false);
+  }, [pathname]);
+
   // Activo = ruta más específica: si estás en /app/compras se marca "Más"
   // (no Inicio), y en /app/ventas/nueva se marca "Más" (no Ventas).
   const activoHref = [...itemsPrincipales, ...itemsMas]
@@ -69,11 +75,11 @@ export function BottomNav() {
       {masAbierto && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/50 md:hidden"
+            className="fixed inset-0 z-40 bg-black/50 lg:hidden"
             onClick={() => setMasAbierto(false)}
             aria-hidden="true"
           />
-          <div className="fixed inset-x-0 bottom-0 z-50 max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t bg-background pb-[env(safe-area-inset-bottom)] shadow-lg md:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-[60] max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:hidden">
             <div className="flex items-center justify-between px-4 pt-4 pb-1">
               <h2 className="font-semibold">Más módulos</h2>
               <button
@@ -113,7 +119,7 @@ export function BottomNav() {
         </>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-50 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {itemsPrincipales.map(({ href, label, icon: Icon }) => {
             const activo = href === activoHref;

@@ -61,7 +61,7 @@ export function TenantSidebar() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 overflow-y-auto border-r bg-background p-4 md:block">
+    <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 overflow-y-auto border-r bg-background p-4 lg:block">
       <nav className="flex flex-col gap-5">
         {grupos.map((grupo) => (
           <div key={grupo.titulo}>

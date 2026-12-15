@@ -27,7 +27,7 @@ export default async function AppLayout({
   }
 
   return (
-    <div className="min-h-dvh pb-20 md:pb-0">
+    <div className="min-h-dvh pb-20 lg:pb-0">
       <header className="sticky top-0 z-40 border-b bg-background">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 py-3 lg:px-6">
           <div className="min-w-0">
