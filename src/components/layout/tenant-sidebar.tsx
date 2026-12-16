@@ -13,6 +13,7 @@ import {
   Landmark,
   BarChart3,
   PlusCircle,
+  UserCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,12 @@ const grupos = [
     items: [
       { href: "/app/caja", label: "Caja", icon: Wallet },
       { href: "/app/banco", label: "Banco del barrio", icon: Landmark },
+    ],
+  },
+  {
+    titulo: "Cuenta",
+    items: [
+      { href: "/app/perfil", label: "Mi perfil", icon: UserCircle },
     ],
   },
 ];

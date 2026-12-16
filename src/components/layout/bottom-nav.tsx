@@ -20,6 +20,7 @@ import {
   ArrowLeftRight,
   Receipt,
   CalendarCheck,
+  UserCircle,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ const itemsMas: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/app/productos/movimientos", label: "Mov. inventario", icon: ArrowLeftRight },
   { href: "/app/caja/cierre", label: "Cierre de caja", icon: CalendarCheck },
   { href: "/app/caja/movimientos", label: "Mov. de caja", icon: Receipt },
+  { href: "/app/perfil", label: "Mi perfil", icon: UserCircle },
 ];
 
 export function BottomNav() {
