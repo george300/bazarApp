@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -35,15 +34,12 @@ export default async function AppLayout({
           {/* Logo + nombre del bazar */}
           <Link href="/app" className="flex min-w-0 items-center gap-2.5">
             {bazar.logoUrl ? (
-              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                <Image
-                  src={bazar.logoUrl}
-                  alt={`Logo de ${bazar.name}`}
-                  fill
-                  className="object-contain p-0.5"
-                  sizes="36px"
-                />
-              </div>
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={bazar.logoUrl}
+                alt={`Logo de ${bazar.name}`}
+                className="h-9 w-9 shrink-0 rounded-lg border bg-muted object-contain p-0.5"
+              />
             ) : null}
             <div className="min-w-0">
               <p className="truncate font-bold leading-tight">{bazar.name}</p>

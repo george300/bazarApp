@@ -9,6 +9,7 @@ dist/
 .DS_Store
 /public/uploads/*
 !/public/uploads/.gitkeep
+/uploads/
 /public/sw.js
 /public/swe-worker-*.js
 /backups/

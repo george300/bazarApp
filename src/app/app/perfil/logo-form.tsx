@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -59,15 +58,12 @@ export function LogoBazarForm({ logoUrl }: { logoUrl: string | null }) {
       {/* Vista previa */}
       <div className="flex items-center gap-4">
         {imagenMostrada ? (
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border bg-muted">
-            <Image
-              src={imagenMostrada}
-              alt="Logo del bazar"
-              fill
-              className="object-contain p-1"
-              unoptimized={imagenMostrada.startsWith("blob:")}
-            />
-          </div>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={imagenMostrada}
+            alt="Logo del bazar"
+            className="h-20 w-20 shrink-0 rounded-xl border bg-muted object-contain p-1"
+          />
         ) : (
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border bg-muted text-xs text-muted-foreground">
             Sin logo

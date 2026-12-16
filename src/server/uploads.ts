@@ -3,8 +3,13 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Imágenes en el disco local del VPS: public/uploads/<carpeta>/...
- * Se usa para logos de bazares y fotos de productos.
+ * Imágenes subidas en runtime (logos de bazares y fotos de productos).
+ *
+ * Se guardan FUERA de `public/` (Next en producción no sirve archivos
+ * nuevos agregados a public/ después del build) y se sirven por la ruta
+ * `GET /api/uploads/[...path]`, que lee el archivo en cada pedido.
+ * Las URLs viejas `/uploads/...` siguen funcionando vía rewrite en
+ * next.config hacia esa misma ruta.
  */
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -33,21 +38,38 @@ export function validarImagen(archivo: File): string | null {
   return null;
 }
 
+/** Raíz en disco de los uploads nuevos (fuera de public/). */
+export function raizUploads(): string {
+  return path.join(process.cwd(), "uploads");
+}
+
+/** URL pública (vía API route) para un archivo recién guardado. */
 export async function guardarImagen(
   archivo: File,
   carpetaRelativa: string[],
 ): Promise<string> {
-  const carpeta = path.join(process.cwd(), "public", "uploads", ...carpetaRelativa);
+  const carpeta = path.join(raizUploads(), ...carpetaRelativa);
   await mkdir(carpeta, { recursive: true });
   const nombre = `${Date.now()}-${randomUUID()}${EXT_POR_MIME[archivo.type]}`;
   await writeFile(
     path.join(carpeta, nombre),
     Buffer.from(await archivo.arrayBuffer()),
   );
-  return `/uploads/${[...carpetaRelativa, nombre].join("/")}`;
+  return `/api/uploads/${[...carpetaRelativa, nombre].join("/")}`;
 }
 
 export async function borrarImagen(url: string | null | undefined) {
-  if (!url || !url.startsWith("/uploads/")) return;
-  await unlink(path.join(process.cwd(), "public", url)).catch(() => undefined);
+  if (!url) return;
+  const relativo = url.startsWith("/api/uploads/")
+    ? url.slice("/api/uploads/".length)
+    : url.startsWith("/uploads/")
+      ? url.slice("/uploads/".length)
+      : null;
+  if (!relativo || relativo.includes("..")) return;
+
+  // Borra en la raíz nueva y, por compatibilidad, en public/uploads (legacy).
+  await unlink(path.join(raizUploads(), relativo)).catch(() => undefined);
+  await unlink(path.join(process.cwd(), "public", "uploads", relativo)).catch(
+    () => undefined,
+  );
 }
