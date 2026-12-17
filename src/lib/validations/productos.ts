@@ -12,16 +12,18 @@ const cantidadSchema = z
   .trim()
   .regex(/^\d+(\.\d{1,3})?$/, "Cantidad inválida (ej: 10 o 2.5)");
 
+// SKU opcional: si viene vacío, el servidor genera uno automático único.
 const skuSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .min(1, "El SKU es obligatorio")
   .max(64)
   .regex(
     /^[A-Z0-9][A-Z0-9-_]*$/,
     "El SKU solo puede tener letras, números, guiones y guion bajo",
-  );
+  )
+  .optional()
+  .or(z.literal(""));
 
 const datosProductoSchema = z.object({
   name: z.string().trim().min(2, "El nombre es obligatorio").max(160),

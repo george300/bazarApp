@@ -254,12 +254,12 @@ export function CompraForm({
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor={`item-sku-${fila.clave}`} className={claseLabel}>SKU *</label>
+                  <label htmlFor={`item-sku-${fila.clave}`} className={claseLabel}>SKU (opcional)</label>
                   <Input
                     id={`item-sku-${fila.clave}`}
                     value={fila.newSku}
                     onChange={(e) => actualizarFila(fila.clave, { newSku: e.target.value })}
-                    placeholder="SKU-NUEVO-1"
+                    placeholder="Opcional: se genera solo"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">

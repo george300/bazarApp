@@ -73,13 +73,7 @@ export const createCompraSchema = z
             message: "Nombre del producto nuevo obligatorio",
           });
         }
-        if (!item.newSku) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["items", i, "newSku"],
-            message: "SKU del producto nuevo obligatorio",
-          });
-        }
+        // Sin SKU manual: se genera uno automático en el servidor.
         if (item.newSalePrice === undefined) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

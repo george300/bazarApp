@@ -21,6 +21,7 @@ import {
   validarImagen,
 } from "@/server/uploads";
 import type { ActionResult } from "@/server/actions/bazares";
+import { generarSkuAleatorio } from "@/lib/sku";
 
 /**
  * Productos e inventario (por bazar).
@@ -123,15 +124,19 @@ export async function createProducto(
   let imageUrl: string | undefined;
   if (imagen) imageUrl = await guardarImagen(imagen, ["productos", bazar.id]);
 
-  try {
-    const stockInicial = new Decimal(datos.stock);
+  const stockInicial = new Decimal(datos.stock);
+  // SKU manual o automático (8 caracteres); si el automático colisiona, se reintenta.
+  const skuEsAutomatico = !datos.sku;
+  let skuParaCrear = datos.sku || generarSkuAleatorio();
 
+  for (let intento = 0; intento < 5; intento++) {
+   try {
     const producto = await prisma.$transaction(async (tx) => {
       const creado = await tx.product.create({
         data: {
           bazarId: bazar.id,
           name: datos.name,
-          sku: datos.sku,
+          sku: skuParaCrear,
           barcode: opcional(datos.barcode),
           category: datos.category || "General",
           description: opcional(datos.description),
@@ -175,14 +180,20 @@ export async function createProducto(
 
     revalidarProductos(producto.id);
     return { ok: true, data: { productoId: producto.id } };
-  } catch (e) {
+   } catch (e) {
+    if (esErrorUnico(e) && skuEsAutomatico && intento < 4) {
+      skuParaCrear = generarSkuAleatorio();
+      continue;
+    }
     await borrarImagen(imageUrl);
     if (esErrorUnico(e)) {
       return { ok: false, error: "Ya existe un producto con ese SKU en este bazar." };
     }
     console.error("[productos] createProducto", e);
     return { ok: false, error: "No se pudo crear el producto. Intentá de nuevo." };
+   }
   }
+  return { ok: false, error: "No se pudo generar un SKU único. Intentá de nuevo." };
 }
 
 // ---------- Edición (sin tocar stock) ----------
@@ -215,13 +226,16 @@ export async function updateProducto(
   let imageUrl: string | undefined;
   if (imagen) imageUrl = await guardarImagen(imagen, ["productos", bazar.id]);
 
+  // SKU vacío al editar = conservar el actual (no se borra el código).
+  const skuFinal = datos.sku || existente.sku;
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.product.update({
         where: { id: existente.id },
         data: {
           name: datos.name,
-          sku: datos.sku,
+          sku: skuFinal,
           barcode: opcional(datos.barcode),
           category: datos.category || "General",
           description: opcional(datos.description),
@@ -239,7 +253,7 @@ export async function updateProducto(
         action: "PRODUCTO_ACTUALIZADO",
         entity: "Product",
         entityId: existente.id,
-        metadata: { sku: datos.sku },
+        metadata: { sku: skuFinal },
       });
     });
 

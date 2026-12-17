@@ -30,7 +30,13 @@ describe("createCompraSchema", () => {
     if (r.success) expect(r.data.items[0].newSku).toBe("ALF-012");
   });
 
-  it("rechaza producto nuevo sin SKU o sin precio de venta", () => {
+  it("acepta producto nuevo sin SKU (se genera automático) pero exige precio de venta", () => {
+    expect(
+      createCompraSchema.safeParse({
+        ...compraValida,
+        items: [{ quantity: 1, unitCost: 10, newName: "Algo", newSalePrice: 20 }],
+      }).success,
+    ).toBe(true);
     expect(
       createCompraSchema.safeParse({
         ...compraValida,

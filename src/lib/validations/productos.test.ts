@@ -38,13 +38,13 @@ describe("createProductoSchema", () => {
     ).toBe(false);
   });
 
-  it("rechaza SKU con espacios o símbolos", () => {
+  it("rechaza SKU con espacios o símbolos, pero acepta vacío (auto-generado)", () => {
     expect(
       createProductoSchema.safeParse({ ...productoValido, sku: "GAL 001" }).success,
     ).toBe(false);
     expect(
       createProductoSchema.safeParse({ ...productoValido, sku: "" }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBazarRole } from "@/lib/tenant";
 import { anularCompraSchema, createCompraSchema } from "@/lib/validations/compras";
 import type { ActionResult } from "@/server/actions/bazares";
+import { generarSkuAleatorio } from "@/lib/sku";
 
 /**
  * Compras / ingreso de mercadería (por bazar). Solo ADMIN_BAZAR.
@@ -179,7 +180,7 @@ export async function createCompra(
             data: {
               bazarId: bazar.id,
               name: item.newName as string,
-              sku: item.newSku as string,
+              sku: item.newSku || generarSkuAleatorio(),
               category: item.newCategory || "General",
               purchasePrice: unitCost,
               salePrice: new Decimal(item.newSalePrice as number),

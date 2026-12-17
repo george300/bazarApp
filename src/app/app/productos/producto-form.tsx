@@ -82,10 +82,13 @@ export function ProductoForm({
           <ErrorCampo mensaje={errores?.name?.[0]} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="sku" className={claseLabel}>SKU *</label>
-          <Input id="sku" name="sku" required defaultValue={valores.sku} placeholder="GAL-001" />
+          <label htmlFor="sku" className={claseLabel}>SKU (opcional)</label>
+          <Input id="sku" name="sku" defaultValue={valores.sku} placeholder="Opcional: se genera solo" />
           <ErrorCampo mensaje={errores?.sku?.[0]} />
-          <p className="text-xs text-muted-foreground">Único dentro de este bazar.</p>
+          <p className="text-xs text-muted-foreground">
+            Código interno único del bazar. Si lo dejás vacío, se genera uno automático.
+            {modo === "editar" ? " Vacío conserva el actual." : ""}
+          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="barcode" className={claseLabel}>Código de barras</label>
