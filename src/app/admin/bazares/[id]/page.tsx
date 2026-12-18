@@ -94,7 +94,7 @@ export default async function BazarDetallePage({
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {bazar.logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={bazar.logoUrl} alt="" className="h-12 w-12 rounded object-cover" />
+            <img src={bazar.logoUrl} alt="" referrerPolicy="no-referrer" className="h-12 w-12 rounded object-cover" />
           )}
           <div>
             <h1 className="text-xl font-bold">{bazar.name}</h1>

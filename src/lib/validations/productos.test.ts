@@ -38,6 +38,24 @@ describe("createProductoSchema", () => {
     ).toBe(false);
   });
 
+  it("acepta imagen por link http(s) y rechaza protocolos raros", () => {
+    expect(
+      createProductoSchema.safeParse({
+        ...productoValido,
+        imageUrl: "https://ejemplo.com/foto.jpg",
+      }).success,
+    ).toBe(true);
+    expect(
+      createProductoSchema.safeParse({
+        ...productoValido,
+        imageUrl: "ftp://ejemplo.com/foto.jpg",
+      }).success,
+    ).toBe(false);
+    expect(
+      createProductoSchema.safeParse({ ...productoValido, imageUrl: "no-url" }).success,
+    ).toBe(false);
+  });
+
   it("rechaza SKU con espacios o símbolos, pero acepta vacío (auto-generado)", () => {
     expect(
       createProductoSchema.safeParse({ ...productoValido, sku: "GAL 001" }).success,

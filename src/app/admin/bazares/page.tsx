@@ -191,6 +191,7 @@ export default async function BazaresPage({
                           <img
                             src={bazar.logoUrl}
                             alt=""
+                            referrerPolicy="no-referrer"
                             className="h-8 w-8 rounded object-cover"
                           />
                         )}

@@ -38,6 +38,7 @@ export default async function AppLayout({
               <img
                 src={bazar.logoUrl}
                 alt={`Logo de ${bazar.name}`}
+                referrerPolicy="no-referrer"
                 className="h-9 w-9 shrink-0 rounded-lg border bg-muted object-contain p-0.5"
               />
             ) : null}

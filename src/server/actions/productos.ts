@@ -14,12 +14,7 @@ import {
   createProductoSchema,
   updateProductoSchema,
 } from "@/lib/validations/productos";
-import {
-  archivoDesdeFormulario,
-  borrarImagen,
-  guardarImagen,
-  validarImagen,
-} from "@/server/uploads";
+import { borrarImagen } from "@/server/uploads";
 import type { ActionResult } from "@/server/actions/bazares";
 import { generarSkuAleatorio } from "@/lib/sku";
 
@@ -94,6 +89,7 @@ function leerFormularioBase(formData: FormData) {
     salePrice: texto(formData, "salePrice"),
     minStock: texto(formData, "minStock"),
     unit: texto(formData, "unit"),
+    imageUrl: texto(formData, "imageUrl"),
   };
 }
 
@@ -112,17 +108,6 @@ export async function createProducto(
   });
   if (!parsed.success) return errorDeValidacion(parsed.error);
   const datos = parsed.data;
-
-  const imagen = archivoDesdeFormulario(formData, "image");
-  if (imagen) {
-    const problema = validarImagen(imagen);
-    if (problema) {
-      return { ok: false, error: problema, fieldErrors: { image: [problema] } };
-    }
-  }
-
-  let imageUrl: string | undefined;
-  if (imagen) imageUrl = await guardarImagen(imagen, ["productos", bazar.id]);
 
   const stockInicial = new Decimal(datos.stock);
   // SKU manual o automático (8 caracteres); si el automático colisiona, se reintenta.
@@ -145,7 +130,7 @@ export async function createProducto(
           stock: stockInicial,
           minStock: new Decimal(datos.minStock),
           unit: datos.unit || "unidad",
-          imageUrl,
+          imageUrl: opcional(datos.imageUrl),
         },
       });
 
@@ -185,7 +170,6 @@ export async function createProducto(
       skuParaCrear = generarSkuAleatorio();
       continue;
     }
-    await borrarImagen(imageUrl);
     if (esErrorUnico(e)) {
       return { ok: false, error: "Ya existe un producto con ese SKU en este bazar." };
     }
@@ -215,19 +199,9 @@ export async function updateProducto(
   });
   if (!existente) return { ok: false, error: "El producto no existe en este bazar." };
 
-  const imagen = archivoDesdeFormulario(formData, "image");
-  if (imagen) {
-    const problema = validarImagen(imagen);
-    if (problema) {
-      return { ok: false, error: problema, fieldErrors: { image: [problema] } };
-    }
-  }
-
-  let imageUrl: string | undefined;
-  if (imagen) imageUrl = await guardarImagen(imagen, ["productos", bazar.id]);
-
   // SKU vacío al editar = conservar el actual (no se borra el código).
   const skuFinal = datos.sku || existente.sku;
+  const imageUrlFinal = opcional(datos.imageUrl) ?? null;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -243,7 +217,8 @@ export async function updateProducto(
           salePrice: new Decimal(datos.salePrice),
           minStock: new Decimal(datos.minStock),
           unit: datos.unit || "unidad",
-          ...(imageUrl ? { imageUrl } : {}),
+          // Link externo: vacío limpia la imagen; si era un archivo local viejo, se borra de disco.
+          imageUrl: imageUrlFinal,
         },
       });
 
@@ -257,11 +232,12 @@ export async function updateProducto(
       });
     });
 
-    if (imageUrl) await borrarImagen(existente.imageUrl);
+    if (imageUrlFinal !== existente.imageUrl) {
+      await borrarImagen(existente.imageUrl);
+    }
     revalidarProductos(existente.id);
     return { ok: true };
   } catch (e) {
-    await borrarImagen(imageUrl);
     if (esErrorUnico(e)) {
       return { ok: false, error: "Ya existe otro producto con ese SKU en este bazar." };
     }

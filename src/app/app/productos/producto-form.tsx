@@ -21,6 +21,7 @@ export interface ValoresProductoForm {
   stock?: string;
   minStock: string;
   unit: string;
+  imageUrl: string;
 }
 
 const claseLabel = "text-sm font-medium";
@@ -46,6 +47,7 @@ export function ProductoForm({
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [resultado, setResultado] = useState<ActionResult<unknown> | null>(null);
+  const [imageUrlTexto, setImageUrlTexto] = useState(valores.imageUrl ?? "");
   const errores = resultado && !resultado.ok ? resultado.fieldErrors : undefined;
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -133,11 +135,28 @@ export function ProductoForm({
           </div>
         )}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="image" className={claseLabel}>Foto (PNG, JPG o WebP · hasta 2 MB)</label>
-          <Input id="image" name="image" type="file" accept="image/png,image/jpeg,image/webp" />
-          <ErrorCampo mensaje={errores?.image?.[0]} />
-          {modo === "editar" && (
-            <p className="text-xs text-muted-foreground">Si elegís una foto nueva, reemplaza la actual.</p>
+          <label htmlFor="imageUrl" className={claseLabel}>Imagen (link)</label>
+          <Input
+            id="imageUrl"
+            name="imageUrl"
+            type="text"
+            inputMode="url"
+            value={imageUrlTexto}
+            onChange={(e) => setImageUrlTexto(e.target.value)}
+            placeholder="https://ejemplo.com/imagen.jpg"
+          />
+          <ErrorCampo mensaje={errores?.imageUrl?.[0]} />
+          <p className="text-xs text-muted-foreground">
+            Pegá el link directo de la imagen (no se guarda el archivo en el servidor). Vacío = sin imagen.
+          </p>
+          {imageUrlTexto.trim().startsWith("http") && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrlTexto.trim()}
+              alt="Vista previa"
+              referrerPolicy="no-referrer"
+              className="h-20 w-20 rounded-lg border bg-muted object-cover"
+            />
           )}
         </div>
         <div className="flex flex-col gap-1.5 sm:col-span-2">

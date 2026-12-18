@@ -115,12 +115,10 @@ export function BazarForm({
           <MensajeError mensaje={errores?.email?.[0]} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="logo" className={claseLabel}>Logo (PNG, JPG o WebP · hasta 2 MB)</label>
-          <Input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" />
-          <MensajeError mensaje={errores?.logo?.[0]} />
-          {modo === "editar" && valores.logoUrl && (
-            <p className="text-xs text-muted-foreground">Ya tiene un logo cargado; si elegís otro, reemplaza al actual.</p>
-          )}
+          <label htmlFor="logoUrl" className={claseLabel}>Logo (link de imagen)</label>
+          <Input id="logoUrl" name="logoUrl" type="text" inputMode="url" defaultValue={valores.logoUrl ?? ""} placeholder="https://ejemplo.com/logo.png" />
+          <MensajeError mensaje={errores?.logoUrl?.[0]} />
+          <p className="text-xs text-muted-foreground">Pegá el link directo del logo (no se guarda el archivo en el servidor). Vacío = sin logo.</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="currency" className={claseLabel}>Moneda *</label>

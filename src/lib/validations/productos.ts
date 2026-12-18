@@ -35,6 +35,18 @@ const datosProductoSchema = z.object({
   salePrice: precioSchema,
   minStock: cantidadSchema,
   unit: z.string().trim().max(30).optional().or(z.literal("")),
+  // Imagen por LINK externo (no se almacena el archivo en el servidor).
+  imageUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .url("URL de imagen inválida")
+    .refine(
+      (v) => v.startsWith("http://") || v.startsWith("https://"),
+      "La URL debe empezar con http:// o https://",
+    )
+    .optional()
+    .or(z.literal("")),
 });
 
 // Alta: incluye stock inicial (si es > 0 se registra un StockMovement ENTRADA).

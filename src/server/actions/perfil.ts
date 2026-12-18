@@ -3,18 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireBazarRole } from "@/lib/tenant";
-import {
-  archivoDesdeFormulario,
-  borrarImagen,
-  guardarImagen,
-  validarImagen,
-} from "@/server/uploads";
+import { z } from "zod";
+import { borrarImagen } from "@/server/uploads";
 import type { ActionResult } from "@/server/actions/bazares";
 
 /**
  * Logo del bazar desde el perfil del tenant (solo ADMIN_BAZAR).
- * El bazarId sale siempre de la sesión; el archivo va a public/uploads/bazares.
+ * El bazarId sale siempre de la sesión; la imagen es un LINK externo
+ * (no se almacena el archivo en el servidor).
  */
+
+const logoUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .url("URL de imagen inválida")
+  .refine(
+    (v) => v.startsWith("http://") || v.startsWith("https://"),
+    "La URL debe empezar con http:// o https://",
+  );
 
 export async function updateLogoBazar(
   formData: FormData,
@@ -23,21 +30,19 @@ export async function updateLogoBazar(
   if (!ctx) return { ok: false, error: "No tenés permiso para esta acción." };
   const { bazar, user } = ctx;
 
-  const archivo = archivoDesdeFormulario(formData, "logo");
-  if (!archivo) {
+  const parsed = logoUrlSchema.safeParse(
+    String(formData.get("logoUrl") ?? "").trim(),
+  );
+  if (!parsed.success) {
     return {
       ok: false,
-      error: "Elegí una imagen primero.",
-      fieldErrors: { logo: ["Falta el archivo"] },
+      error: "Revisá la URL del logo.",
+      fieldErrors: { logoUrl: [parsed.error.issues[0]?.message ?? "URL inválida"] },
     };
-  }
-  const problema = validarImagen(archivo);
-  if (problema) {
-    return { ok: false, error: problema, fieldErrors: { logo: [problema] } };
   }
 
   const logoAnterior = bazar.logoUrl;
-  const logoUrl = await guardarImagen(archivo, ["bazares"]);
+  const logoUrl = parsed.data;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -56,13 +61,14 @@ export async function updateLogoBazar(
       });
     });
 
-    await borrarImagen(logoAnterior);
+    if (logoUrl !== logoAnterior) {
+      await borrarImagen(logoAnterior);
+    }
     revalidatePath("/app");
     revalidatePath("/app/perfil");
     revalidatePath("/admin/bazares");
     return { ok: true };
   } catch (e) {
-    await borrarImagen(logoUrl);
     console.error("[perfil] updateLogoBazar", e);
     return { ok: false, error: "No se pudo guardar el logo. Intentá de nuevo." };
   }

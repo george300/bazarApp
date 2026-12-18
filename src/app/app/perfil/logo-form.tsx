@@ -1,40 +1,42 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteLogoBazar, updateLogoBazar } from "@/server/actions/perfil";
+import type { ActionResult } from "@/server/actions/bazares";
 
+/**
+ * Logo por LINK externo: se pega la URL de la imagen (no se sube archivo
+ * al servidor). Al guardar, el logo se muestra en el encabezado.
+ */
 export function LogoBazarForm({ logoUrl }: { logoUrl: string | null }) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const router = useRouter();
+  const [urlTexto, setUrlTexto] = useState(logoUrl ?? "");
   const [pendiente, iniciar] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState(false);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
 
-  function onArchivoElegido(e: React.ChangeEvent<HTMLInputElement>) {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
-    setPreview(URL.createObjectURL(archivo));
-    setError(null);
-    setExito(false);
-  }
+  const urlLimpia = urlTexto.trim();
+  const esExterna = urlLimpia.startsWith("http://") || urlLimpia.startsWith("https://");
+  const sinCambios = urlLimpia === (logoUrl ?? "");
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     iniciar(async () => {
-      const res = await updateLogoBazar(formData);
+      const res: ActionResult = await updateLogoBazar(formData);
       if (!res.ok) {
         setError(res.error);
+        setExito(false);
         return;
       }
       setError(null);
       setExito(true);
-      setPreview(null);
-      formRef.current?.reset();
+      router.refresh();
     });
   }
 
@@ -47,21 +49,20 @@ export function LogoBazarForm({ logoUrl }: { logoUrl: string | null }) {
       }
       setError(null);
       setExito(false);
-      setPreview(null);
+      setUrlTexto("");
+      router.refresh();
     });
   }
 
-  const imagenMostrada = preview ?? logoUrl;
-
   return (
     <div className="flex flex-col gap-4">
-      {/* Vista previa */}
       <div className="flex items-center gap-4">
-        {imagenMostrada ? (
+        {esExterna ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={imagenMostrada}
+            src={urlLimpia}
             alt="Logo del bazar"
+            referrerPolicy="no-referrer"
             className="h-20 w-20 shrink-0 rounded-xl border bg-muted object-contain p-1"
           />
         ) : (
@@ -70,11 +71,11 @@ export function LogoBazarForm({ logoUrl }: { logoUrl: string | null }) {
           </div>
         )}
         <div className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-          <p>PNG, JPG o WebP · máx. 2 MB</p>
-          {logoUrl && !preview && (
+          <p>Pegá el link directo de la imagen (cualquier servidor).</p>
+          {logoUrl && (
             <button
               type="button"
-              className="w-fit text-destructive underline underline-offset-4 text-xs"
+              className="w-fit text-xs text-destructive underline underline-offset-4"
               onClick={() => setConfirmarEliminar(true)}
               disabled={pendiente}
             >
@@ -84,39 +85,27 @@ export function LogoBazarForm({ logoUrl }: { logoUrl: string | null }) {
         </div>
       </div>
 
-      {/* Formulario de subida */}
-      <form ref={formRef} onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="logo-input" className="text-sm font-medium">
-            Nuevo logo
+      <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-56 flex-1 flex-col gap-1.5">
+          <label htmlFor="logo-url-input" className="text-sm font-medium">
+            URL del logo
           </label>
-          <input
-            ref={inputRef}
-            id="logo-input"
-            name="logo"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={onArchivoElegido}
-            className="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium"
+          <Input
+            id="logo-url-input"
+            name="logoUrl"
+            type="text"
+            inputMode="url"
+            value={urlTexto}
+            onChange={(e) => {
+              setUrlTexto(e.target.value);
+              setExito(false);
+            }}
+            placeholder="https://ejemplo.com/logo.png"
           />
         </div>
-        <Button type="submit" disabled={pendiente || !preview} size="sm">
+        <Button type="submit" disabled={pendiente || !esExterna || sinCambios} size="sm">
           {pendiente ? "Guardando…" : "Guardar logo"}
         </Button>
-        {preview && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pendiente}
-            onClick={() => {
-              setPreview(null);
-              formRef.current?.reset();
-            }}
-          >
-            Cancelar
-          </Button>
-        )}
       </form>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

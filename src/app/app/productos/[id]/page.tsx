@@ -59,7 +59,7 @@ export default async function ProductoDetallePage({
         <div className="mt-3 flex items-start gap-3">
           {producto.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={producto.imageUrl} alt="" className="h-20 w-20 rounded-lg object-cover" />
+            <img src={producto.imageUrl} alt="" referrerPolicy="no-referrer" className="h-20 w-20 rounded-lg object-cover" />
           )}
           <div className="min-w-0">
             <h1 className="text-xl font-bold">{producto.name}</h1>
@@ -125,6 +125,7 @@ export default async function ProductoDetallePage({
                 stock: producto.stock.toString(),
                 minStock: producto.minStock.toString(),
                 unit: producto.unit,
+                imageUrl: producto.imageUrl ?? "",
               }}
             />
           </div>

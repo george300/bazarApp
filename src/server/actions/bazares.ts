@@ -11,12 +11,7 @@ import {
   createBazarUserSchema,
   updateBazarSchema,
 } from "@/lib/validations/bazares";
-import {
-  archivoDesdeFormulario,
-  borrarImagen,
-  guardarImagen,
-  validarImagen,
-} from "@/server/uploads";
+import { borrarImagen } from "@/server/uploads";
 
 /**
  * Acciones de plataforma (SOLO SUPERADMIN vía getPlatformAdmin).
@@ -79,20 +74,7 @@ function revalidarBazar(bazarId?: string) {
   if (bazarId) revalidatePath(`/admin/bazares/${bazarId}`);
 }
 
-// ---------- Logo (helper compartido de imágenes, carpeta uploads/bazares) ----------
-
-function archivoLogo(formData: FormData): File | null {
-  return archivoDesdeFormulario(formData, "logo");
-}
-
-function validarLogo(archivo: File): string | null {
-  const problema = validarImagen(archivo);
-  return problema ? problema.replace("La imagen", "El logo") : null;
-}
-
-async function guardarLogo(archivo: File): Promise<string> {
-  return guardarImagen(archivo, ["bazares"]);
-}
+// ---------- Logo: URL externa (no se almacena archivo en el server) ----------
 
 async function borrarLogoAnterior(url: string | null | undefined) {
   await borrarImagen(url);
@@ -121,23 +103,13 @@ export async function createBazar(
     subscriptionFee: texto(formData, "subscriptionFee"),
     subscriptionCurrency: texto(formData, "subscriptionCurrency"),
     subscriptionPeriodDays: texto(formData, "subscriptionPeriodDays"),
+    logoUrl: texto(formData, "logoUrl"),
     adminName: texto(formData, "adminName"),
     adminEmail: texto(formData, "adminEmail"),
     adminPassword: String(formData.get("adminPassword") ?? ""),
   });
   if (!parsed.success) return errorDeValidacion(parsed.error);
   const datos = parsed.data;
-
-  const logo = archivoLogo(formData);
-  if (logo) {
-    const problema = validarLogo(logo);
-    if (problema) {
-      return { ok: false, error: problema, fieldErrors: { logo: [problema] } };
-    }
-  }
-
-  let logoUrl: string | undefined;
-  if (logo) logoUrl = await guardarLogo(logo);
 
   try {
     const passwordHash = await bcrypt.hash(datos.adminPassword, 12);
@@ -157,7 +129,7 @@ export async function createBazar(
           subscriptionPeriodDays: Number(datos.subscriptionPeriodDays),
           // Todo bazar nuevo arranca con 30 días de prueba.
           trialEndsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          logoUrl,
+          logoUrl: opcional(datos.logoUrl ?? ""),
         },
       });
 
@@ -186,7 +158,6 @@ export async function createBazar(
     revalidarBazar(bazar.id);
     return { ok: true, data: { bazarId: bazar.id } };
   } catch (e) {
-    await borrarLogoAnterior(logoUrl);
     if (esErrorUnico(e)) {
       return {
         ok: false,
@@ -222,6 +193,7 @@ export async function updateBazar(
     subscriptionFee: texto(formData, "subscriptionFee"),
     subscriptionCurrency: texto(formData, "subscriptionCurrency"),
     subscriptionPeriodDays: texto(formData, "subscriptionPeriodDays"),
+    logoUrl: texto(formData, "logoUrl"),
   });
   if (!parsed.success) return errorDeValidacion(parsed.error);
   const datos = parsed.data;
@@ -229,16 +201,7 @@ export async function updateBazar(
   const existente = await prisma.bazar.findUnique({ where: { id: bazarId } });
   if (!existente) return { ok: false, error: "El bazar no existe." };
 
-  const logo = archivoLogo(formData);
-  if (logo) {
-    const problema = validarLogo(logo);
-    if (problema) {
-      return { ok: false, error: problema, fieldErrors: { logo: [problema] } };
-    }
-  }
-
-  let logoUrl: string | undefined;
-  if (logo) logoUrl = await guardarLogo(logo);
+  const logoUrlFinal = opcional(datos.logoUrl ?? "") ?? null;
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -255,7 +218,7 @@ export async function updateBazar(
           subscriptionFee: new Decimal(datos.subscriptionFee),
           subscriptionCurrency: datos.subscriptionCurrency,
           subscriptionPeriodDays: Number(datos.subscriptionPeriodDays),
-          ...(logoUrl ? { logoUrl } : {}),
+          logoUrl: logoUrlFinal,
         },
       });
 
@@ -269,11 +232,12 @@ export async function updateBazar(
       });
     });
 
-    if (logoUrl) await borrarLogoAnterior(existente.logoUrl);
+    if (logoUrlFinal !== existente.logoUrl) {
+      await borrarLogoAnterior(existente.logoUrl);
+    }
     revalidarBazar(bazarId);
     return { ok: true };
   } catch (e) {
-    await borrarLogoAnterior(logoUrl);
     if (esErrorUnico(e)) {
       return { ok: false, error: "El slug ya está en uso por otro bazar." };
     }

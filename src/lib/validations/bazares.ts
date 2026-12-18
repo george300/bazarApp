@@ -52,6 +52,18 @@ const datosBazarSchema = z.object({
     .email("Email inválido")
     .optional()
     .or(z.literal("")),
+  // Logo por LINK externo (no se almacena el archivo en el servidor).
+  logoUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .url("URL de imagen inválida")
+    .refine(
+      (v) => v.startsWith("http://") || v.startsWith("https://"),
+      "La URL debe empezar con http:// o https://",
+    )
+    .optional()
+    .or(z.literal("")),
   currency: z.enum(MONEDAS_BAZAR, { message: "Moneda no soportada" }),
   timezone: z.enum(ZONAS_HORARIAS_BAZAR, { message: "Zona horaria no soportada" }),
   // Cuota mensual de suscripción (la que habilita el acceso con los abonos).

@@ -47,6 +47,7 @@ export default async function NuevoProductoPage() {
           stock: "0",
           minStock: "0",
           unit: "unidad",
+          imageUrl: "",
         }}
       />
     </section>
